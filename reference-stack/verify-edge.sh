@@ -2,9 +2,9 @@
 # Outside-in check of the public webhook hostname.
 # Run from a machine that is NOT on the zero-trust network:
 #   ./reference-stack/verify-edge.sh hooks.example.com
-# Sends read-only GETs plus PUT/DELETE/PATCH to an unregistered webhook path.
+# Sends read-only GETs plus PUT/DELETE/PATCH/OPTIONS to unregistered webhook paths.
 # Exits non-zero if anything other than /webhook/ or /webhook-test/ is reachable,
-# or if a method other than GET or POST reaches n8n.
+# or if a method other than GET or POST is not refused with 405.
 set -uo pipefail
 
 host="${1:?usage: verify-edge.sh <webhook-host>}"
@@ -33,9 +33,11 @@ done
 expect GET /webhook/verify-edge-does-not-exist "404" "webhook path reaches n8n"
 expect GET /webhook-test/verify-edge-does-not-exist "404" "test webhook path reaches n8n"
 
-# Only GET and POST may pass the proxy. nginx limit_except returns 403.
-for m in PUT DELETE PATCH; do
-  expect "$m" /webhook/verify-edge-does-not-exist "403 405" "method blocked at proxy"
+# Only GET and POST may pass the proxy. Everything else must get 405 from nginx.
+for p in /webhook/verify-edge-does-not-exist /webhook-test/verify-edge-does-not-exist; do
+  for m in PUT DELETE PATCH OPTIONS; do
+    expect "$m" "$p" "405" "method refused at proxy"
+  done
 done
 
 exit "$fail"
