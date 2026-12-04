@@ -1,0 +1,27 @@
+{
+  "type": "post_call_transcription",
+  "event_timestamp": 1764720000,
+  "data": {
+    "agent_id": "agent_test_placeholder",
+    "conversation_id": "conv_test_0001",
+    "status": "done",
+    "transcript": [
+      { "role": "agent", "message": "Thanks for calling. This is an AI assistant. How can I help?" },
+      { "role": "user", "message": "There is water dripping from my ceiling." }
+    ],
+    "metadata": { "start_time_unix_secs": 1764720000, "call_duration_secs": 142 },
+    "analysis": {
+      "call_successful": "success",
+      "transcript_summary": "Fictional tenant reports an active ceiling leak after hours.",
+      "data_collection_results": {
+        "caller_type": { "data_collection_id": "caller_type", "value": "tenant" },
+        "caller_name": { "data_collection_id": "caller_name", "value": "Pat Example" },
+        "callback_number": { "data_collection_id": "callback_number", "value": "555-0100" },
+        "property_or_area": { "data_collection_id": "property_or_area", "value": "Fictional Apartments, Unit 4" },
+        "request_summary": { "data_collection_id": "request_summary", "value": "Active ceiling leak in the kitchen at 9 PM." },
+        "urgency": { "data_collection_id": "urgency", "value": "emergency" },
+        "recommended_next_step": { "data_collection_id": "recommended_next_step", "value": "Caller was given the after-hours emergency maintenance line. Confirm a vendor was dispatched." }
+      }
+    }
+  }
+}

@@ -1,0 +1,260 @@
+{
+  "name": "AI Front Desk Demo — Post-call Summary",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "frontdesk-demo-postcall",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "name": "ElevenLabs Post-call Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "00000000-0000-4000-8000-000000000001"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verify the ElevenLabs webhook signature before anything else reads the body.\n// Header format: ElevenLabs-Signature: t=<unix seconds>,v0=<hex HMAC-SHA256 of \"<t>.<raw body>\">\n// Fails closed. Never echoes or logs the request body.\nconst crypto = require('crypto');\n\nconst SECRET = $env.FRONTDESK_DEMO_WEBHOOK_SECRET;\nconst EXPECTED_AGENT_ID = $env.FRONTDESK_DEMO_AGENT_ID;\nconst TOLERANCE_SECONDS = 30 * 60;\n\nif (!SECRET || !EXPECTED_AGENT_ID) {\n  // Configuration error: stop and let the error workflow alert the director.\n  throw new Error('Webhook not configured: FRONTDESK_DEMO_WEBHOOK_SECRET or FRONTDESK_DEMO_AGENT_ID is missing');\n}\n\nconst deny = (reason) => [{ json: { valid: false, reason } }];\n\nconst headers = ($input.first().json && $input.first().json.headers) || {};\nconst sigHeader = String(headers['elevenlabs-signature'] || '');\nif (!sigHeader) return deny('missing_signature');\n\nconst parts = {};\nfor (const p of sigHeader.split(',')) {\n  const i = p.indexOf('=');\n  if (i > 0) parts[p.slice(0, i).trim()] = p.slice(i + 1).trim();\n}\nconst t = parts.t;\nconst v0 = parts.v0;\nif (!t || !/^\\d{1,12}$/.test(t) || !v0 || !/^[0-9a-f]{64}$/i.test(v0)) return deny('malformed_signature');\n\nconst now = Math.floor(Date.now() / 1000);\nif (Math.abs(now - Number(t)) > TOLERANCE_SECONDS) return deny('stale_timestamp');\n\nlet raw;\ntry {\n  raw = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8');\n} catch (e) {\n  return deny('missing_body');\n}\nif (!raw) return deny('missing_body');\n\nconst expected = crypto.createHmac('sha256', SECRET).update(`${t}.${raw}`, 'utf8').digest('hex');\nconst a = Buffer.from(expected, 'hex');\nconst b = Buffer.from(v0.toLowerCase(), 'hex');\nif (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return deny('bad_signature');\n\nlet payload;\ntry {\n  payload = JSON.parse(raw);\n} catch (e) {\n  return deny('malformed_json');\n}\n\n// Signed and parsed. Only post-call transcriptions for the demo agent produce an email.\nconst data = (payload && payload.data) || {};\nconst isTranscript = payload && payload.type === 'post_call_transcription';\nconst isDemoAgent = data.agent_id === EXPECTED_AGENT_ID;\nreturn [{ json: { valid: true, sendEmail: Boolean(isTranscript && isDemoAgent), payload } }];\n"
+      },
+      "name": "Verify HMAC Signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "valid-is-true",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Signature Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\": \"unauthorized\"}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "name": "Respond 401 — Unauthorized",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"status\": \"received\"}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "name": "Respond 200 — Received",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "sendEmail-is-true",
+              "leftValue": "={{ $json.sendEmail }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Demo Agent Transcript?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        880,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turn one verified post-call payload into one summary email.\n// Reads only the fields the director needs. Nothing is written to a CRM.\nconst PROSPECT = $env.FRONTDESK_DEMO_PROSPECT_NAME || 'the prospect';\nconst FOOTER = `Demo by CAIRO Solutions LLC. Not affiliated with or operated by ${PROSPECT}.`;\n\nconst esc = (v) => String(v)\n  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;').replace(/'/g, '&#39;');\nconst clean = (v, max = 500) => {\n  if (v === undefined || v === null) return '';\n  const s = String(v).replace(/[\\r\\n\\t]+/g, ' ').trim();\n  return s.length > max ? s.slice(0, max) + '…' : s;\n};\n\nconst payload = $input.first().json.payload || {};\nconst data = payload.data || {};\nconst analysis = data.analysis || {};\nconst dc = analysis.data_collection_results || {};\nconst field = (k) => clean(dc[k] && dc[k].value);\nconst NOT_CAPTURED = 'Not captured';\n\nconst f = {\n  caller_type: field('caller_type'),\n  caller_name: field('caller_name'),\n  callback_number: field('callback_number'),\n  property_or_area: field('property_or_area'),\n  request_summary: field('request_summary', 1500),\n  urgency: field('urgency'),\n  recommended_next_step: field('recommended_next_step', 1000),\n};\nconst urgencyLabel = (f.urgency || 'unknown').toUpperCase();\nconst callerTypeLabel = f.caller_type || 'unknown caller type';\n\nconst meta = data.metadata || {};\nconst started = Number(meta.start_time_unix_secs);\nconst startedText = Number.isFinite(started) && started > 0\n  ? new Date(started * 1000).toLocaleString('en-US', { timeZone: 'America/Los_Angeles' }) + ' PT'\n  : NOT_CAPTURED;\nconst duration = Number(meta.call_duration_secs);\nconst durationText = Number.isFinite(duration) ? `${Math.round(duration)} sec` : NOT_CAPTURED;\n\nconst convId = clean(data.conversation_id, 100);\nconst transcriptUrl = /^[A-Za-z0-9_-]+$/.test(convId)\n  ? `https://elevenlabs.io/app/agents/history/${convId}`\n  : '';\n\nconst row = (label, value) =>\n  `<tr><td style=\"padding:4px 12px 4px 0;color:#555;vertical-align:top;white-space:nowrap\">${esc(label)}</td>` +\n  `<td style=\"padding:4px 0\">${esc(value || NOT_CAPTURED)}</td></tr>`;\n\nconst urgentColor = /emergency|high|urgent/i.test(f.urgency) ? '#b00020' : '#1a1a1a';\n\nconst html = `<div style=\"font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1a1a1a;max-width:640px\">\n<p style=\"margin:0 0 4px;font-size:12px;color:#777\">AI FRONT DESK DEMO · CALL SUMMARY</p>\n<h2 style=\"margin:0 0 4px;color:${urgentColor}\">Urgency: ${esc(urgencyLabel)}</h2>\n<h3 style=\"margin:0 0 16px\">Caller type: ${esc(callerTypeLabel)}</h3>\n<h4 style=\"margin:16px 0 4px\">Details captured</h4>\n<table style=\"border-collapse:collapse\">\n${row('Caller name', f.caller_name)}\n${row('Callback number', f.callback_number)}\n${row('Property or area', f.property_or_area)}\n${row('Request', f.request_summary)}\n${row('Call started', startedText)}\n${row('Duration', durationText)}\n</table>\n<h4 style=\"margin:16px 0 4px\">Recommended next step</h4>\n<p style=\"margin:0\">${esc(f.recommended_next_step || NOT_CAPTURED)}</p>\n<h4 style=\"margin:16px 0 4px\">Transcript</h4>\n<p style=\"margin:0\">${transcriptUrl\n    ? `<a href=\"${esc(transcriptUrl)}\">Open in ElevenLabs</a> (sign-in required)`\n    : 'Not available'}</p>\n<hr style=\"margin:24px 0 8px;border:none;border-top:1px solid #ddd\">\n<p style=\"margin:0;font-size:12px;color:#777\">${esc(FOOTER)}</p>\n</div>`;\n\nconst subject = clean(`[Demo call] ${urgencyLabel} · ${callerTypeLabel}` +\n  (f.property_or_area ? ` · ${f.property_or_area}` : ''), 200);\n\nreturn [{ json: { subject, html } }];\n"
+      },
+      "name": "Build Summary Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "toRecipients": "={{ $env.FRONTDESK_DEMO_SUMMARY_TO }}",
+        "subject": "={{ $json.subject }}",
+        "bodyContent": "={{ $json.html }}",
+        "additionalFields": {
+          "bodyContentType": "html"
+        }
+      },
+      "name": "Email Summary to Director",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        120
+      ],
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "REPLACE_ME — Microsoft 365 (cairosol.com) sender"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "ElevenLabs Post-call Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify HMAC Signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify HMAC Signature": {
+      "main": [
+        [
+          {
+            "node": "Signature Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signature Valid?": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 — Received",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 401 — Unauthorized",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond 200 — Received": {
+      "main": [
+        [
+          {
+            "node": "Demo Agent Transcript?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Demo Agent Transcript?": {
+      "main": [
+        [
+          {
+            "node": "Build Summary Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Build Summary Email": {
+      "main": [
+        [
+          {
+            "node": "Email Summary to Director",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "errorWorkflow": "REPLACE_WITH_ERROR_WORKFLOW_ID"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
