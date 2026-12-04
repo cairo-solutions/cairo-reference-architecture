@@ -19,6 +19,8 @@ jobs:
         run: for f in $(git ls-files '*.json'); do node -e "JSON.parse(require('fs').readFileSync('$f','utf8'))" || exit 1; done
       - name: Run code-node tests
         run: node workflows/client-intake-agent/tests/code-nodes.test.js
+      - name: Run AI front desk post-call code-node tests
+        run: node workflows/ai-front-desk-postcall/tests/code-nodes.test.js
 
   schema-contracts:
     runs-on: ubuntu-latest
