@@ -99,7 +99,9 @@ const runSync = (w, name, json, env = ENV) =>
 
   // --- Summary email ------------------------------------------------------
   const mail = runSync(wf, 'Build Summary Email', { payload: sample });
-  assert.match(mail.subject, /^\[Demo call\] EMERGENCY · tenant/);
+  assert.match(mail.subject, /^\[DEMO\] \[EMERGENCY\] EMERGENCY · tenant/);
+  assert.ok(mail.html.indexOf('DEMO') < mail.html.indexOf('Emergency: YES'), 'DEMO banner comes first');
+  assert.ok(mail.html.includes('Caller intent:</strong> Active ceiling leak'));
   const firstH2 = mail.html.indexOf('Urgency: EMERGENCY');
   const callerType = mail.html.indexOf('Caller type: tenant');
   const details = mail.html.indexOf('Details captured');
@@ -109,7 +111,7 @@ const runSync = (w, name, json, env = ENV) =>
   }
   assert.ok(mail.html.includes('https://elevenlabs.io/app/agents/history/conv_test_0001'));
   assert.ok(mail.html.includes('Demo by CAIRO Solutions LLC. Not affiliated with or operated by Example Property Co.'));
-  ok('summary email has urgency and caller type first, all fields, transcript link and footer');
+  ok('summary email is marked DEMO, flags emergency, shows intent, all fields, transcript link and footer');
 
   const xss = JSON.parse(body);
   xss.data.analysis.data_collection_results.caller_name.value = '<script>alert(1)</script>';
@@ -122,7 +124,8 @@ const runSync = (w, name, json, env = ENV) =>
   ok('caller-supplied text is HTML-escaped and unsafe conversation IDs get no link');
 
   const empty = runSync(wf, 'Build Summary Email', { payload: { data: {} } });
-  assert.match(empty.subject, /UNKNOWN/);
+  assert.match(empty.subject, /^\[DEMO\] UNKNOWN/);
+  assert.ok(empty.html.includes('Emergency: NO'));
   assert.ok(empty.html.includes('Not captured'));
   ok('missing analysis fields degrade to "Not captured" without throwing');
 
@@ -145,6 +148,7 @@ const runSync = (w, name, json, env = ENV) =>
   assert.ok(!alert.html.includes('SECRET STACK'));
   assert.ok(alert.html.includes('4821'));
   assert.ok(alert.html.includes('Email Summary to Director'));
+  assert.match(alert.subject, /^\[DEMO\] /);
   ok('error alert carries node, execution ID and scrubbed message only');
 
   // --- Export hygiene -----------------------------------------------------
