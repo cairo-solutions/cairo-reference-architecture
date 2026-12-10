@@ -67,7 +67,7 @@ Some AI tools take part only as reviewers, through a GitHub App installed by the
 
 - When a pull request opens, Gemini posts a review automatically: a comment in the Conversation tab plus comments on changed lines. It skips files under `.github/workflows/`.
 - Anyone can ask for more by commenting on the pull request: `/gemini review` (a fresh review), `/gemini summary` (a summary of the changes), `/gemini <question>` (ask about the change), or `/gemini help` (list commands).
-- Repository-level behavior can be tuned later with a reviewed `.gemini/config.yaml` (and an optional `.gemini/styleguide.md`). None is configured yet, so Google's defaults apply.
+- Repository-level behavior is set in `.gemini/config.yaml`, and CAIRO's review rules for Gemini are in `.gemini/styleguide.md` (added in #27). Change either only through a reviewed PR.
 
 **Rules**
 
