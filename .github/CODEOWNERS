@@ -1,1 +1,11 @@
+# Code owners for cairo-solutions/cairo-reference-architecture.
+#
+# The director (@c-ai-ro-lab) is the only code owner and the only approver.
+#
+# Gemini Code Assist (gemini-code-assist[bot]) is an approved ADVISORY AI
+# reviewer for this repository. It is deliberately NOT listed here:
+#   - GitHub accepts only users and teams with write access as code owners.
+#     GitHub Apps cannot be code owners, so a bot entry would be ignored.
+#   - Its reviews are comments only and never satisfy a required approval.
+# See docs/AI-COLLABORATION-CONVENTIONS.md, "Advisory AI reviewers".
 * @c-ai-ro-lab
