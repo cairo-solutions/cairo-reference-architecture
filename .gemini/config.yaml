@@ -1,0 +1,21 @@
+# Gemini Code Assist settings for this repository.
+# Schema: https://docs.cloud.google.com/gemini/docs/code-review/customize-repo-review
+# Gemini is an advisory reviewer only; see docs/AI-COLLABORATION-CONVENTIONS.md.
+# Change this file only through a reviewed pull request.
+
+have_fun: false
+
+code_review:
+  disable: false
+  # Comment only on findings rated MEDIUM, HIGH or CRITICAL.
+  comment_severity_threshold: MEDIUM
+  # -1 means no cap on the number of review comments.
+  max_review_comments: -1
+  pull_request_opened:
+    # Post a plain-language summary and a full review on every new PR.
+    summary: true
+    code_review: true
+    help: false
+    include_drafts: true
+
+ignore_patterns: []
