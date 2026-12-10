@@ -34,7 +34,7 @@ Use the repository [pull request template](../.github/PULL_REQUEST_TEMPLATE.md).
 
 ## AI research, review, and testing
 
-- Treat outputs from Claude, ChatGPT, Perplexity, and any other assistants as **review inputs**, not independently established facts.
+- Treat outputs from Claude, ChatGPT, Perplexity, Gemini Code Assist, and any other assistants as **review inputs**, not independently established facts.
 - Verify citations against original authoritative sources and applicability to the system/version under discussion.
 - Do not label an AI cross-review “independently evaluated.” A genuine external review identifies its reviewer, scope, method, date, and limitations.
 - Report test outcomes only after the test actually runs. Document when CI or a tool did not run or results were unavailable.
@@ -54,6 +54,30 @@ Use the repository [pull request template](../.github/PULL_REQUEST_TEMPLATE.md).
 - **Repository owner:** `cairo-solutions` owns this repository. Its CODEOWNERS entry `* @c-ai-ro-lab` identifies the director as the default code owner; actual review enforcement depends on the repository's configured rules.
 - **Approval separation:** A PR author cannot approve that PR. When the most-recent-push approval rule applies, the director should not push the last change to an AI-authored PR. AI changes must not be presented as director-approved merely because their branch and PR are visible to the director.
 - **Permissions and evidence:** Give the machine account only the access needed for contributing. Do not grant it protected-branch bypass, human approval authority, or production-deployment authority. Preserve a distinct, attributable approval record and verify required checks before any merge.
+
+## Advisory AI reviewers (GitHub Apps)
+
+Some AI tools take part only as reviewers, through a GitHub App installed by the director. They comment on pull requests; they do not open branches, push commits, approve, or merge.
+
+| Reviewer | GitHub identity | Installed on | Role |
+|---|---|---|---|
+| Gemini Code Assist (Google) | `gemini-code-assist[bot]` | `cairo-solutions` org, selected repositories only (including this one), December 2026 | Advisory code review |
+
+**How it works**
+
+- When a pull request opens, Gemini posts a review automatically: a comment in the Conversation tab plus comments on changed lines. It skips files under `.github/workflows/`.
+- Anyone can ask for more by commenting on the pull request: `/gemini review` (a fresh review), `/gemini summary` (a summary of the changes), `/gemini <question>` (ask about the change), or `/gemini help` (list commands).
+- Repository-level behavior is set in `.gemini/config.yaml`, and CAIRO's review rules for Gemini are in `.gemini/styleguide.md` (added in #27). Change either only through a reviewed PR.
+
+**Rules**
+
+- Gemini is **advisory**. It is not a code owner, and its comments never count as a required approval. GitHub only accepts users and teams with write access as code owners, so a GitHub App cannot be one; `.github/CODEOWNERS` records this.
+- The director's code-owner approval, the required checks (`gitleaks` and `code-nodes`), and resolved conversations are still required before any merge. Nothing about the approval flow changes.
+- Treat Gemini's findings like any other AI output: as review inputs to verify, not established facts. The PR author either fixes a finding or replies with the reason it does not apply. Because conversation resolution is required, open Gemini threads must be resolved before merge.
+- **Apply suggestions on the author's branch.** Gemini can offer one-click "Commit suggestion" changes. On an AI-authored PR, the director should not click it: that makes the director the last pusher, and the last-push approval rule would then block the director's own approval. Ask the authoring AI to apply the change instead.
+- Record Gemini's contribution in the PR's AI collaboration disclosure when its review led to a change (for example, "Gemini Code Assist reviewed; flagged X, fixed in commit Y").
+- Gemini reads the pull request's code and comments. Keep secrets and private client data out of pull requests, as [SECURITY.md](../SECURITY.md) already requires.
+- The director controls which repositories the app can see, from the organization's GitHub Apps settings, and can remove it there at any time. Adding it to another repository, or adding another AI reviewer app, should be recorded in this table through a reviewable PR.
 
 ## Existing history
 
