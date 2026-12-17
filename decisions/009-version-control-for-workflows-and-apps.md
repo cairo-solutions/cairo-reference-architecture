@@ -18,7 +18,8 @@ Both are AI reviews, not independent evaluations. **Final decision:** the direct
   - `.github/CODEOWNERS` names the director as the only code owner.
   - The `main-protection` ruleset requires one approving review, code-owner review, approval of the most recent push, dismissal of stale approvals on push, resolved conversations, squash merges, and the required checks `gitleaks` and `code-nodes`. It blocks force pushes and deletion of `main`.
   - Pull requests #12 to #15, #21 to #23 and #25 to #27 were each authored by `cairo-ai-collab` and merged by `c-ai-ro-lab`.
-- **Consequence:** the merge deadlock in D17 is resolved for this repository, and path (a) in the [enforcement boundary](#enforcement-boundary) is now enforceable here. Identity tests I-T1 to I-T5 have **not** been run as recorded tests; the evidence above is configuration and merge history, not a deliberate blocked merge. Whether the ruleset has bypass actors was not visible to the account that read it **[U]**.
+- **Consequence for D17 (resolved):** the merge deadlock is resolved for this repository. AI-authored pull requests can now be approved and merged by the director, as the merge history above shows.
+- **Enforcement of path (a): configured, not yet tested.** The protection that should make path (a) in the [enforcement boundary](#enforcement-boundary) enforceable is **configured** **[O]**, and the historical merges are **consistent with** it. It has **not** been tested by deliberate negative cases: identity tests I-T1 to I-T5 (merge without approval, push after approval, direct push to `main`, and the others) have not been run or recorded. Until they are, the record supports "configured and consistent with merge history," not "enforcement verified." Whether the ruleset has bypass actors was not visible to the account that read it **[U]**.
 - **Unchanged:** paths (b) to (e) are still director-operated and not technically enforced. No operational Base44 app is connected to GitHub, no workflow-export repository exists, and none of the n8n, Base44 or B5 tests have been run.
 - **[U]** Private repositories: an AI review of December 16, 2026 reported that a private CAIRO demo repository cannot enforce review rules on its current GitHub plan. That matches the plan requirement recorded under [Verified vendor behavior](#verified-vendor-behavior) but was not checked for this record. Under an organization, private-repository protection needs the Team plan **[V]**, so D2 now concerns the organization's plan, not GitHub Pro on a personal account.
 - Wording that described the personal-account arrangement as current is marked *(superseded)* below.
@@ -273,7 +274,7 @@ That backup and a tested restore are an open gap (D10).
 | *If connected:* GitHub revert of a merged change | Base44 + GitHub | **Production change** (a new merge) | Branch protection (AA1) | Director |
 | Connect, disconnect, change sync mode or the inbound toggle | Base44 | **Configuration change** | App owner | Director only |
 | Change repository access, protection, CODEOWNERS, tokens, app installs | GitHub | **Control change** | Repository admin | Director only |
-| Merge into `cairo-reference-architecture` | GitHub | Public disclosure; no production effect | Branch protection under AA1 (in place since the move to the organization [O]) | Director |
+| Merge into `cairo-reference-architecture` | GitHub | Public disclosure; no production effect | Branch protection under AA1: configured since the move to the organization [O]; negative-case tests I-T1 to I-T5 not yet run | Director |
 
 ## Security risks
 
@@ -408,7 +409,7 @@ The non-production instance is a temporary local container with no production cr
 | D14 | The release gate per Base44 resource type (frontend, functions, entities, agents) after phase E |
 | D15 | Any direct deployment or CLI action outside GitHub on an operational app |
 | D16 | Whether to connect any operational Base44 app (B2), separately per app |
-| D17 | How to resolve the current merge deadlock on this public repository. *Resolved for this repository by the move to the organization and AA1; see [Changes since revision 2](#changes-since-revision-2)* |
+| D17 | How to resolve the current merge deadlock on this public repository. *Deadlock resolved for this repository by the move to the organization and AA1. Enforcement is configured but not yet tested by I-T1 to I-T5; see [Changes since revision 2](#changes-since-revision-2)* |
 
 **Separate decision, not covered here:** the scheduling and invoice exception under [ADR-004](004-human-approval-gates-for-agents.md), raised by ADR-008. The director resolved it on November 16, 2026 as standing approval SA-1 in ADR-004. ADR-009 does not rely on it or extend it.
 

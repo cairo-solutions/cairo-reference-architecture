@@ -40,7 +40,7 @@ Fill in [the pull request template](.github/PULL_REQUEST_TEMPLATE.md). Name each
 
 ## Checks to run before opening a pull request
 
-CI runs these on every push; `gitleaks` and `code-nodes` must pass before a merge.
+CI runs three jobs on every push: `gitleaks`, `code-nodes` and `schema-contracts`. Only `gitleaks` and `code-nodes` are required by branch protection today. `schema-contracts` (the Python contract tests) runs in CI but is **not** a mandatory check, so a failure there does not block a merge on its own.
 
 ```bash
 node workflows/client-intake-agent/tests/code-nodes.test.js
