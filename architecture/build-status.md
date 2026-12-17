@@ -2,7 +2,7 @@
 
 Where the CAIRO operating system stands. Component names are generic; see the [operating model](multi-agent-operating-model.md) for what each role does.
 
-**Last updated:** December 17, 2026. Prepared by Claude (AI) from this repository's issues, pull requests and settings; not yet reviewed by the director.
+**Last updated:** December 17, 2026. Prepared by Claude (AI) from this repository's issues, pull requests and settings. The director approved and merged the December refresh (#28) and the forwarder template (#29) on December 17, 2026.
 
 ## How to read this page
 
@@ -51,6 +51,7 @@ No component on this page has been independently evaluated.
 | Phone intake | In progress | Not yet verified | The reception voice agent exists but does not answer phone calls yet |
 | Property-management front desk demo: voice agent with post-call summary email | Live (demo, web link only) | Internally verified (Dec 4, 2026), for the checks listed | A demo copy of the voice agent, separate from production agents, with only the end-call and language-detection tools. Its signed post-call webhook feeds the [post-call workflow](../workflows/ai-front-desk-postcall/README.md), which emails one summary per call and writes to no CRM ([PR #23](https://github.com/cairo-solutions/cairo-reference-architecture/pull/23)). Dec 4, 2026, run once by Claude Code (AI) and recorded in [issue #24](https://github.com/cairo-solutions/cairo-reference-architecture/issues/24): an unsigned POST returned 401 and sent no email; one test call through the web link produced one signed delivery and exactly one summary email. Earlier, the agent passed 8/8 scripted text simulations (run by Cody, AI). **Not tested:** the phone line and the error-alert email. Human review of these records is pending |
 | Property-management demo phone line | In progress | Not yet verified | A number was purchased (director, Dec 4, 2026) but is not yet imported into the voice platform or assigned to the demo agent |
+| Phone post-call forwarder to the text-back service | In progress | Not yet verified | Template merged Dec 17, 2026 ([PR #29](https://github.com/cairo-solutions/cairo-reference-architecture/pull/29), [README](../workflows/phone-postcall-forwarder/README.md)). Forwards the phone agent's signed post-call events to a separate text-back service; off by default. 22 offline checks pass in CI, and its output was checked once against the service's own signature and missed-call code. Not imported into n8n, not wired to any agent, not deployed. Wiring, enabling the failed-call event, and turning it on are director decisions. Texting stays off |
 | Intake into the CRM, end to end | In progress | Not yet verified | No end-to-end test lead recorded |
 | Member-portal avatar | Live | Not yet verified | Moved from the public site to the member portal Oct 21, 2026 |
 | Proposal & SOW: drafting | Live | Director-reported | Drafts pass a director review gate before any quote |
