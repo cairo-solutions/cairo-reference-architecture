@@ -1,0 +1,15 @@
+{
+  "type": "post_call_transcription",
+  "event_timestamp": 1764720600,
+  "data": {
+    "agent_id": "agent_test_placeholder",
+    "conversation_id": "conv_test_0103",
+    "status": "done",
+    "transcript": [
+      { "role": "agent", "message": "Hi, this is an AI assistant. How can I help?" },
+      { "role": "user", "message": "Just looking around, thanks." }
+    ],
+    "metadata": { "start_time_unix_secs": 1764720600, "call_duration_secs": 40 },
+    "analysis": { "call_successful": "success", "transcript_summary": "Fictional web visitor browsing.", "data_collection_results": {} }
+  }
+}
