@@ -1,0 +1,28 @@
+{
+  "type": "post_call_transcription",
+  "event_timestamp": 1764720000,
+  "data": {
+    "agent_id": "agent_test_placeholder",
+    "conversation_id": "conv_test_0101",
+    "status": "done",
+    "transcript": [
+      { "role": "agent", "message": "Thanks for calling. This is an AI assistant. How can I help?" }
+    ],
+    "metadata": {
+      "start_time_unix_secs": 1764720000,
+      "call_duration_secs": 12,
+      "phone_call": {
+        "type": "twilio",
+        "direction": "inbound",
+        "call_sid": "CA00000000000000000000000000000101",
+        "external_number": "+19165550142",
+        "agent_number": "+19165550100"
+      }
+    },
+    "analysis": {
+      "call_successful": "failure",
+      "transcript_summary": "Fictional caller hung up without speaking.",
+      "data_collection_results": {}
+    }
+  }
+}

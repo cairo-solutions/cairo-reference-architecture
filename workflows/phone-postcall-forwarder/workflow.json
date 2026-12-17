@@ -1,0 +1,295 @@
+{
+  "name": "Phone Agent — Post-call Forwarder to Text-back Service",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "phone-postcall-forward",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "name": "ElevenLabs Post-call Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "00000000-0000-4000-8000-000000000002"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verify the ElevenLabs webhook signature, then decide whether this event is\n// forwarded to the text-back service. Fails closed. Never echoes or logs the body.\n// Header format: ElevenLabs-Signature: t=<unix seconds>,v0=<hex HMAC-SHA256 of \"<t>.<raw body>\">\nconst crypto = require('crypto');\n\nconst SECRET = $env.PHONE_FORWARD_WEBHOOK_SECRET;\nconst EXPECTED_AGENT_ID = $env.PHONE_FORWARD_AGENT_ID;\nconst TOLERANCE_SECONDS = 30 * 60;\n\nif (!SECRET || !EXPECTED_AGENT_ID) {\n  // Configuration error: stop and let the error workflow alert the director.\n  throw new Error('Forwarder not configured: PHONE_FORWARD_WEBHOOK_SECRET or PHONE_FORWARD_AGENT_ID is missing');\n}\n\nconst deny = (reason) => [{ json: { valid: false, forward: false, reason } }];\n\nconst headers = ($input.first().json && $input.first().json.headers) || {};\nconst sigHeader = String(headers['elevenlabs-signature'] || '');\nif (!sigHeader) return deny('missing_signature');\n\nconst parts = {};\nfor (const p of sigHeader.split(',')) {\n  const i = p.indexOf('=');\n  if (i > 0) parts[p.slice(0, i).trim()] = p.slice(i + 1).trim();\n}\nconst t = parts.t;\nconst v0 = parts.v0;\nif (!t || !/^\\d{1,12}$/.test(t) || !v0 || !/^[0-9a-f]{64}$/i.test(v0)) return deny('malformed_signature');\n\nconst now = Math.floor(Date.now() / 1000);\nif (Math.abs(now - Number(t)) > TOLERANCE_SECONDS) return deny('stale_timestamp');\n\nlet raw;\ntry {\n  raw = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8');\n} catch (e) {\n  return deny('missing_body');\n}\nif (!raw) return deny('missing_body');\n\nconst expected = crypto.createHmac('sha256', SECRET).update(`${t}.${raw}`, 'utf8').digest('hex');\nconst a = Buffer.from(expected, 'hex');\nconst b = Buffer.from(v0.toLowerCase(), 'hex');\nif (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return deny('bad_signature');\n\nlet payload;\ntry {\n  payload = JSON.parse(raw);\n} catch (e) {\n  return deny('malformed_json');\n}\n\n// Signed and parsed. Decide whether to forward. The text-back service makes the\n// missed-call decision itself; this only limits what leaves n8n.\nconst skip = (reason) => [{ json: { valid: true, forward: false, reason } }];\nif ($env.PHONE_FORWARD_ENABLED !== 'true') return skip('forwarding_disabled');\n\nconst type = payload && payload.type;\nif (type !== 'post_call_transcription' && type !== 'call_initiation_failure') return skip('unsupported_event');\nconst data = (payload && payload.data) || {};\nif (data.agent_id !== EXPECTED_AGENT_ID) return skip('other_agent');\nconst metadata = data.metadata || {};\nconst isPhone = type === 'post_call_transcription'\n  ? Boolean(metadata.phone_call && typeof metadata.phone_call === 'object')\n  : metadata.type === 'twilio';\nif (!isPhone) return skip('not_phone_call');\n\n// The exact received bytes are forwarded, so the service parses what ElevenLabs sent.\nreturn [{ json: { valid: true, forward: true, reason: 'forward', rawBody: raw } }];\n"
+      },
+      "name": "Verify Signature and Select",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "valid-is-true",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Signature Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"status\": \"received\"}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "name": "Respond 200 — Received",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\": \"unauthorized\"}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "name": "Respond 401 — Unauthorized",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "forward-is-true",
+              "leftValue": "={{ $json.forward }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Forward?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        880,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Sign the forwarded body for the text-back service.\n// Header: X-Mira-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of \"<t>.<raw body>\">\n// The service refuses signatures more than 5 minutes old, so this runs right before the request.\nconst crypto = require('crypto');\n\nconst APP_SECRET = $env.PHONE_FORWARD_APP_SECRET;\nconst TARGET = String($env.PHONE_FORWARD_TARGET_URL || '');\nif (!APP_SECRET || !TARGET) {\n  throw new Error('Forwarder not configured: PHONE_FORWARD_APP_SECRET or PHONE_FORWARD_TARGET_URL is missing');\n}\nlet url;\ntry {\n  url = new URL(TARGET);\n} catch (e) {\n  throw new Error('Forwarder not configured: PHONE_FORWARD_TARGET_URL is not a valid URL');\n}\nif (url.protocol !== 'https:' || url.username || url.password) {\n  throw new Error('Forwarder not configured: PHONE_FORWARD_TARGET_URL must be https with no credentials');\n}\n\nconst rawBody = $input.first().json.rawBody;\nif (typeof rawBody !== 'string' || rawBody === '') throw new Error('Nothing to forward');\n\nconst t = Math.floor(Date.now() / 1000);\nconst v1 = crypto.createHmac('sha256', APP_SECRET).update(`${t}.${rawBody}`, 'utf8').digest('hex');\nreturn [{ json: { url: url.toString(), rawBody, signature: `t=${t},v1=${v1}` } }];\n"
+      },
+      "name": "Sign for Text-back Service",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Mira-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.rawBody }}",
+        "options": {
+          "timeout": 10000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "name": "POST to Text-back Service",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Accept only the service's processed answers: 200 (no text, or not live) and 201 (text accepted).\n// Anything else fails the execution so the error workflow alerts. The response body is never copied.\nconst res = $input.first().json || {};\nconst status = Number(res.statusCode);\nif (status === 200 || status === 201) return [{ json: { forwarded: true, status } }];\nthrow new Error(`Text-back service answered HTTP ${Number.isFinite(status) ? status : 'unknown'}`);\n"
+      },
+      "name": "Check Service Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "ElevenLabs Post-call Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify Signature and Select",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Signature and Select": {
+      "main": [
+        [
+          {
+            "node": "Signature Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signature Valid?": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 — Received",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 401 — Unauthorized",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond 200 — Received": {
+      "main": [
+        [
+          {
+            "node": "Forward?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Forward?": {
+      "main": [
+        [
+          {
+            "node": "Sign for Text-back Service",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Sign for Text-back Service": {
+      "main": [
+        [
+          {
+            "node": "POST to Text-back Service",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST to Text-back Service": {
+      "main": [
+        [
+          {
+            "node": "Check Service Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "errorWorkflow": "REPLACE_WITH_ERROR_WORKFLOW_ID"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
