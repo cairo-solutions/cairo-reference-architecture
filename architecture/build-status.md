@@ -2,7 +2,7 @@
 
 Where the CAIRO operating system stands. Component names are generic; see the [operating model](multi-agent-operating-model.md) for what each role does.
 
-**Last updated:** November 16, 2026
+**Last updated:** December 17, 2026. Prepared by Claude (AI) from this repository's issues, pull requests and settings; not yet reviewed by the director.
 
 ## How to read this page
 
@@ -37,7 +37,10 @@ No component on this page has been independently evaluated.
 | Outbound tunnel with a webhook-only path allowlist | Live | Director-reported (Sep 21, 2026) | [ADR-002](../decisions/002-expose-only-webhook-paths.md) |
 | Container ports bound to loopback and closed from outside | Live | Director-reported (Oct 12, 2026) | Test method and results not yet recorded; see [ADR-003](../decisions/003-docker-bypasses-ufw.md) |
 | All edge containers under one Compose project | Designed | Not applicable | Target state shown in the [reference stack](../reference-stack/docker-compose.yml) |
-| Secret scanning and workflow tests on every push to this repository | Live | Internally verified | Automated; results are in this repository's Actions history |
+| Webhook gateway: only GET and POST reach the workflow engine on webhook paths; any other method gets 405 | Live | Internally verified (Dec 4, 2026) | Outside-in check with [`verify-edge.sh`](../reference-stack/verify-edge.sh), 19/19 passed: admin, REST and API paths returned 403, webhook paths reached the engine, PUT, DELETE, PATCH and OPTIONS returned 405. Run once by Claude Code (AI) and recorded in [issue #24](https://github.com/cairo-solutions/cairo-reference-architecture/issues/24); detailed results shared with the director privately. Covers the public webhook hostname only, not the loopback port binding in the row above. Design: [PR #25](https://github.com/cairo-solutions/cairo-reference-architecture/pull/25) |
+| Secret scanning and workflow tests on every push to this repository | Live | Internally verified | Automated; results are in this repository's Actions history. Jobs: `gitleaks`, `code-nodes` (JSON validation and code-node tests for both workflows) and `schema-contracts` (Python contract tests for the JSON Schemas, added Nov 20, 2026). Only `gitleaks` and `code-nodes` are required to pass before a merge |
+| Review protection on this repository's `main` branch | Live | Internally verified (configuration only, Dec 17, 2026) | The `main-protection` ruleset requires one approving review from the code owner (the director), approval of the most recent push, resolved conversations, squash merges, and the two required checks above; it blocks force pushes and deletion. The merged pull requests checked (#12 to #15, #21 to #23, #25 to #27) were each opened by the AI contribution account and merged by the director's account. The configuration was read through the GitHub API; enforcement was not tested by a deliberate blocked merge. Whether any bypass actor is set is not visible to the account that read it |
+| Advisory AI code review (Gemini Code Assist) | Live | Director-reported | Installed Dec 2026 on selected repositories. Comments only; never counts as an approval ([conventions](../docs/AI-COLLABORATION-CONVENTIONS.md#advisory-ai-reviewers-github-apps)) |
 
 ## Agents and workflows
 
@@ -46,6 +49,8 @@ No component on this page has been independently evaluated.
 | Website chat intake | Live | Director-reported | Since Oct 21, 2026 the public site uses a conversational voice-and-text widget that calls the intake pipeline during the conversation ([ADR-008](../decisions/008-website-chat-with-in-conversation-tools.md)). Since Nov 11, 2026 the widget runs a website-only agent with a reduced tool set, separate from the internal agent. Nov 11, 2026: the director ran two test conversations; Claude reviewed the transcripts and the team-chat log. Intake, availability check, and handoff to the manager worked. Incomplete and abusive inputs not yet tested; no test record published here |
 | Website scheduling: availability check and 24-hour hold | Live | Director-reported | Hold is not confirmed until the session fee is paid ([ADR-008](../decisions/008-website-chat-with-in-conversation-tools.md)). Since Nov 16, 2026 it runs under standing approval [SA-1](../decisions/004-human-approval-gates-for-agents.md#sa-1-website-strategy-session-hold-and-invoice); the approval does not change this row's assurance status. A server-side limit on holds was added Nov 11, 2026. In the Nov 11 test, a second hold for the same visitor was refused, no invoice was sent, and the request went to human review. Two defects found: the handoff card mislabeled the request type and sent it through an unneeded booking check, and the agent's closing wording implied a session after the refusal. Fixes for both were published Nov 11, 2026 and checked only with simulated test data; not yet verified in a live conversation |
 | Phone intake | In progress | Not yet verified | The reception voice agent exists but does not answer phone calls yet |
+| Property-management front desk demo: voice agent with post-call summary email | Live (demo, web link only) | Internally verified (Dec 4, 2026), for the checks listed | A demo copy of the voice agent, separate from production agents, with only the end-call and language-detection tools. Its signed post-call webhook feeds the [post-call workflow](../workflows/ai-front-desk-postcall/README.md), which emails one summary per call and writes to no CRM ([PR #23](https://github.com/cairo-solutions/cairo-reference-architecture/pull/23)). Dec 4, 2026, run once by Claude Code (AI) and recorded in [issue #24](https://github.com/cairo-solutions/cairo-reference-architecture/issues/24): an unsigned POST returned 401 and sent no email; one test call through the web link produced one signed delivery and exactly one summary email. Earlier, the agent passed 8/8 scripted text simulations (run by Cody, AI). **Not tested:** the phone line and the error-alert email. Human review of these records is pending |
+| Property-management demo phone line | In progress | Not yet verified | A number was purchased (director, Dec 4, 2026) but is not yet imported into the voice platform or assigned to the demo agent |
 | Intake into the CRM, end to end | In progress | Not yet verified | No end-to-end test lead recorded |
 | Member-portal avatar | Live | Not yet verified | Moved from the public site to the member portal Oct 21, 2026 |
 | Proposal & SOW: drafting | Live | Director-reported | Drafts pass a director review gate before any quote |
@@ -62,17 +67,31 @@ No component on this page has been independently evaluated.
 | Scheduling coordination across calendars | Designed | Not applicable | Single coordinator, rules per calendar type, director approval on conflicts. Website availability check and hold are live (above) |
 | Content engine | Designed | Not applicable | Draft → manager review (max two revisions) → director |
 | Outbound calling | Designed | Not applicable | Warm leads plus a director-approved cold list only |
+| Offline lead-scoring evaluation harness | Designed | Not applicable | [ADR-010](../decisions/010-offline-lead-scoring-evaluation.md) is Proposed. No harness, labeled fixture set, baseline or threshold exists in this repository yet |
 
 ## Evidence gaps to close
 
-1. A recorded external-exposure test for the infrastructure (method, vantage point, date, results), replacing the director-reported entries above.
+1. A recorded external-exposure test for the infrastructure (method, vantage point, date, results), replacing the director-reported entries above. Partly closed: the Dec 4, 2026 edge check covers the public webhook hostname's paths and methods. The loopback port binding, the admin access path and the tunnel allowlist still have no published test record.
 2. Website channel: a published test record, plus test conversations with incomplete and abusive inputs (normal-path and repeat-hold tests were run Nov 11, 2026; see above).
 3. An access-control review of the website chat and its tools, recorded once complete.
 4. An end-to-end intake test lead into the CRM.
+5. Property-management demo: a test call over the phone line once it is attached, and a forced failure that shows the error-alert email arrives without caller data.
+6. Human review of the AI-run Dec 4, 2026 records in issue #24.
+
+## Tracker issues closed before their acceptance criteria were met
+
+Three issues from the November 16, 2026 external review were closed on December 4, 2026 as completed. The repository does not yet show their deliverables. They are listed here so their state is not mistaken for done; reopening them is the director's decision.
+
+| Issue | Asked for | What exists today |
+|---|---|---|
+| [#17](https://github.com/cairo-solutions/cairo-reference-architecture/issues/17) Agent-facing repository instructions | Root `AGENTS.md` and a `CLAUDE.md` pointer, reviewed through a pull request | Drafted on branch `claude/bold-mccarthy-6davfz`; not yet reviewed or merged |
+| [#18](https://github.com/cairo-solutions/cairo-reference-architecture/issues/18) Lead-scoring evaluation with labeled fixtures | 20 synthetic leads with human-assigned tiers, a baseline and thresholds | A design only: [ADR-010](../decisions/010-offline-lead-scoring-evaluation.md), Proposed. No fixtures, harness or baseline |
+| [#19](https://github.com/cairo-solutions/cairo-reference-architecture/issues/19) Evidence for four verification checks | Recorded external-exposure test, website chat tests, access review, end-to-end intake test | Only part of the first check is recorded (gap 1 above). The other three remain open (gaps 2 to 4) |
 
 ## Next up
 
-1. Close the evidence gaps above.
-2. Finish the Orchestrator, Delivery Tracker, and Workflow Audit workflows.
-3. Complete the payment-processor quote flow.
-4. Resume GRC Assessment inside the proposal chain.
+1. Close the evidence gaps above, starting with the demo phone line and error-alert tests.
+2. Director decisions: whether to reopen issues #17 to #19, and whether to add `schema-contracts` as a required check.
+3. Finish the Orchestrator, Delivery Tracker, and Workflow Audit workflows.
+4. Complete the payment-processor quote flow.
+5. Resume GRC Assessment inside the proposal chain.

@@ -2,7 +2,7 @@
 
 An n8n workflow that receives an ElevenLabs voice agent's post-call webhook, verifies its HMAC signature, and emails one call summary to the director. It is built for a **prospect demo**: it writes nothing to a CRM, keeps no execution data in n8n, and its error path never carries caller data.
 
-**Status:** Proposed. Built and unit-tested outside n8n. Not yet imported, deployed or called end to end. See [Verification](#verification).
+**Status:** Live for the demo since December 4, 2026, on the web-link path only. Deployed and checked end to end by Claude Code (AI) on that date; human review of the record is pending. The phone line and the error-alert email are not yet tested. See [Verification](#verification).
 
 ## Flow
 
@@ -87,9 +87,12 @@ The tests sign the fictional sample with a test-only secret and check acceptance
 
 | Check | Status |
 |---|---|
-| Code-node unit tests (17 checks) | Run, passing (Node 22) |
-| Import into n8n, node versions accepted | Not tested |
-| Signature scheme against a real ElevenLabs delivery | Not tested. The implementation follows ElevenLabs' documented `t=…,v0=…` format. |
-| Outlook node sends from the cairosol.com tenant | Not tested |
-| Error workflow fires with execution saving set to `none` | Not tested |
-| Unsigned POST to the live URL returns 401 | Not tested |
+| Code-node unit tests (17 checks) | Run, passing (Node 22); runs in CI on every push (`code-nodes`) |
+| Import into n8n, node versions accepted | Passed, December 4, 2026: both workflows imported and active |
+| Signature scheme against a real ElevenLabs delivery | Passed, December 4, 2026: one end-to-end test call through the web link produced one signed delivery |
+| Outlook node sends from the cairosol.com tenant | Passed, December 4, 2026: the same test call produced exactly one summary email |
+| Error workflow fires with execution saving set to `none` | **Not tested.** No failure was forced |
+| Unsigned POST to the live URL returns 401 | Passed, December 4, 2026; no email was sent |
+| Call over the demo phone line | **Not tested.** The phone number is not yet imported into the voice platform or assigned to the demo agent |
+
+The December 4 results were run and reported by Claude Code (AI) in [issue #24](https://github.com/cairo-solutions/cairo-reference-architecture/issues/24). They are a single run each, not repeated, and no human has yet reviewed the record.
