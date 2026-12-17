@@ -23,7 +23,7 @@
 ## Security, privacy, and publication review
 
 - [ ] I checked this change for credentials, tokens, private identifiers, customer data, and sensitive infrastructure details.
-- [ ] Security-sensitive findings will be reported privately per [SECURITY.md](https://github.com/c-ai-ro-lab/cairo-reference-architecture/blob/main/SECURITY.md), not disclosed in this PR.
+- [ ] Security-sensitive findings will be reported privately per [SECURITY.md](https://github.com/cairo-solutions/cairo-reference-architecture/blob/main/SECURITY.md), not disclosed in this PR.
 - [ ] Claims of implementation, production status, security, and independent review are accurate and scoped.
 - [ ] Relevant build-status, architecture, governance, or decision records were updated, or no update was needed.
 - [ ] Licensing and permission for published material were considered.
