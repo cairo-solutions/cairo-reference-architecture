@@ -1,0 +1,18 @@
+{
+  "type": "call_initiation_failure",
+  "event_timestamp": 1764720300,
+  "data": {
+    "agent_id": "agent_test_placeholder",
+    "conversation_id": "conv_test_0102",
+    "failure_reason": "busy",
+    "metadata": {
+      "type": "twilio",
+      "body": {
+        "CallSid": "CA00000000000000000000000000000102",
+        "Direction": "inbound",
+        "From": "+19165550143",
+        "To": "+19165550100"
+      }
+    }
+  }
+}
