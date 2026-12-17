@@ -1,12 +1,28 @@
 # ADR-009: Version control for workflow exports and app-builder source
 
-**Status:** Proposed (November 11, 2026; revision 2). Not accepted. Nothing described here is connected or deployed. Accepting this ADR records an architecture direction. It does **not** authorize any connection, repository, permission, or production change. Each of those needs its own director approval (see [Decisions requiring the director's approval](#decisions-requiring-the-directors-approval)).
+**Status:** Proposed (November 11, 2026; revision 2; facts updated December 17, 2026, see [Changes since revision 2](#changes-since-revision-2)). Not accepted. Nothing described here is connected or deployed. Accepting this ADR records an architecture direction. It does **not** authorize any connection, repository, permission, or production change. Each of those needs its own director approval (see [Decisions requiring the director's approval](#decisions-requiring-the-directors-approval)).
 
 **Drafted by:** Claude (AI), at the director's request. **Reviews so far:**
 - ChatGPT (AI): architecture and governance review, posted on the pull request on November 11, 2026.
 - Perplexity (AI): research report on the vendor assumptions, shared with the director.
 
 Both are AI reviews, not independent evaluations. **Final decision:** the director.
+
+## Changes since revision 2
+
+*Added December 17, 2026 by Claude (AI) at the director's request. Not yet reviewed by the director. The decision itself is unchanged and still Proposed; only the facts about the current environment are brought up to date. The original observations below are kept as they were on November 11, 2026, and marked where they no longer hold.*
+
+- **[O]** This repository is now owned by the **`cairo-solutions` organization**, not a personal account (repository API, December 17, 2026). The move settles D1 for this repository only. Ownership of the future private repositories is still open.
+- **[O]** The approval identity separation of AA1 is in place on this repository (ruleset and merge records read through the GitHub API, December 17, 2026):
+  - AI collaborators open pull requests through the machine account `cairo-ai-collab`; the director approves and merges with `c-ai-ro-lab` ([AI collaboration conventions](../docs/AI-COLLABORATION-CONVENTIONS.md#github-contribution-and-approval-identities)).
+  - `.github/CODEOWNERS` names the director as the only code owner.
+  - The `main-protection` ruleset requires one approving review, code-owner review, approval of the most recent push, dismissal of stale approvals on push, resolved conversations, squash merges, and the required checks `gitleaks` and `code-nodes`. It blocks force pushes and deletion of `main`.
+  - Pull requests #12 to #15, #21 to #23 and #25 to #27 were each authored by `cairo-ai-collab` and merged by `c-ai-ro-lab`.
+- **Consequence for D17 (resolved):** the merge deadlock is resolved for this repository. AI-authored pull requests can now be approved and merged by the director, as the merge history above shows.
+- **Enforcement of path (a): configured, not yet tested.** The protection that should make path (a) in the [enforcement boundary](#enforcement-boundary) enforceable is **configured** **[O]**, and the historical merges are **consistent with** it. It has **not** been tested by deliberate negative cases: identity tests I-T1 to I-T5 (merge without approval, push after approval, direct push to `main`, and the others) have not been run or recorded. Until they are, the record supports "configured and consistent with merge history," not "enforcement verified." Whether the ruleset has bypass actors was not visible to the account that read it **[U]**.
+- **Unchanged:** paths (b) to (e) are still director-operated and not technically enforced. No operational Base44 app is connected to GitHub, no workflow-export repository exists, and none of the n8n, Base44 or B5 tests have been run.
+- **[U]** Private repositories: an AI review of December 16, 2026 reported that a private CAIRO demo repository cannot enforce review rules on its current GitHub plan. That matches the plan requirement recorded under [Verified vendor behavior](#verified-vendor-behavior) but was not checked for this record. Under an organization, private-repository protection needs the Team plan **[V]**, so D2 now concerns the organization's plan, not GitHub Pro on a personal account.
+- Wording that described the personal-account arrangement as current is marked *(superseded)* below.
 
 ## How to read this record
 
@@ -34,11 +50,11 @@ The director wants change history for both, and wants AI collaborators to work t
 
 ### Current environment
 
-- **[O]** This repository is owned by a **personal GitHub account**, not an organization (repository API, November 11, 2026).
-- **[O]** AI collaborators open pull requests through that same account. Pull requests #1, #7, #8, and #9 were all opened by it, so the author and the director's approving identity are the same account.
+- **[O]** *(Superseded; see [Changes since revision 2](#changes-since-revision-2).)* This repository is owned by a **personal GitHub account**, not an organization (repository API, November 11, 2026).
+- **[O]** *(Superseded.)* AI collaborators open pull requests through that same account. Pull requests #1, #7, #8, and #9 were all opened by it, so the author and the director's approving identity are the same account.
 - **[O]** Branch protection on `main` requires one approving review and applies to administrators. Required checks are `gitleaks` and `code-nodes`.
 - **[V]** "Pull request authors cannot approve their own pull requests" ([GitHub](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/approving-a-pull-request-with-required-reviews)).
-- **Consequence:** no pull request opened through the shared account can satisfy the current rule. This already blocks merges on this public repository, and the same problem would carry over to any private repository set up the same way.
+- **Consequence** *(superseded for this repository)*: no pull request opened through the shared account can satisfy the current rule. This already blocks merges on this public repository, and the same problem would carry over to any private repository set up the same way.
 - **[O]** AI tools reach the operational systems through credentials the director provided:
   - Base44: remote development tools, which can edit files and deploy checkpoints.
   - n8n: an API key used by a coding assistant, which can save workflow drafts.
@@ -169,8 +185,8 @@ Credential custody under AA1 **[P]**:
 
 - **[P]** Application source snapshots and workflow exports go into **private** repositories. `cairo-reference-architecture` stays **public and sanitized**, with hand-written, reviewed summaries only.
 - **[P]** One private repository for n8n workflow exports. One private repository per Base44 app for B5 snapshots, matching Base44's one-repository-per-app model [V]. Preview and production are stages inside a Base44 app, not separate branches or repositories. If this ADR is accepted, the [README](../README.md)'s "private repo per environment" wording becomes "per app or per workflow instance."
-- **[P]** Ownership: the personal account for now, with AA1. Moving to an organization (AA3) is a separate decision (D1).
-- **[P]** Plan prerequisite: branch protection on private repositories needs GitHub Pro on a personal account [V]. Without it, the private repositories hold history only and **no review rule is enforced there**.
+- **[P]** Ownership: the personal account for now, with AA1. Moving to an organization (AA3) is a separate decision (D1). *(Superseded for this repository, which moved to the `cairo-solutions` organization; still open for the private repositories.)*
+- **[P]** Plan prerequisite: branch protection on private repositories needs GitHub Pro on a personal account, or the Team plan for an organization [V]. Without it, the private repositories hold history only and **no review rule is enforced there**.
 - **[P]** Each GitHub App is installed on selected repositories only.
 
 ### 2. Workflow exports (n8n): controlled, one-way, manual first
@@ -258,7 +274,7 @@ That backup and a tested restore are an open gap (D10).
 | *If connected:* GitHub revert of a merged change | Base44 + GitHub | **Production change** (a new merge) | Branch protection (AA1) | Director |
 | Connect, disconnect, change sync mode or the inbound toggle | Base44 | **Configuration change** | App owner | Director only |
 | Change repository access, protection, CODEOWNERS, tokens, app installs | GitHub | **Control change** | Repository admin | Director only |
-| Merge into `cairo-reference-architecture` | GitHub | Public disclosure; no production effect | Branch protection (deadlocked today [O]) | Director |
+| Merge into `cairo-reference-architecture` | GitHub | Public disclosure; no production effect | Branch protection under AA1: configured since the move to the organization [O]; negative-case tests I-T1 to I-T5 not yet run | Director |
 
 ## Security risks
 
@@ -393,7 +409,7 @@ The non-production instance is a temporary local container with no production cr
 | D14 | The release gate per Base44 resource type (frontend, functions, entities, agents) after phase E |
 | D15 | Any direct deployment or CLI action outside GitHub on an operational app |
 | D16 | Whether to connect any operational Base44 app (B2), separately per app |
-| D17 | How to resolve the current merge deadlock on this public repository (immediate; see Current environment) |
+| D17 | How to resolve the current merge deadlock on this public repository. *Deadlock resolved for this repository by the move to the organization and AA1. Enforcement is configured but not yet tested by I-T1 to I-T5; see [Changes since revision 2](#changes-since-revision-2)* |
 
 **Separate decision, not covered here:** the scheduling and invoice exception under [ADR-004](004-human-approval-gates-for-agents.md), raised by ADR-008. The director resolved it on November 16, 2026 as standing approval SA-1 in ADR-004. ADR-009 does not rely on it or extend it.
 
