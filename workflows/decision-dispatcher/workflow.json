@@ -1,0 +1,489 @@
+{
+  "name": "HQ: Decision Dispatcher",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "decision-dispatch",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Approved Decision Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "00000000-0000-4000-8000-000000000003",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_DISPATCH_KEY_CREDENTIAL_ID",
+          "name": "Decision Dispatch Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate the approved-decision payload and plan the work. Fails closed:\n// anything unexpected is refused (HTTP 400) and nothing runs.\nconst fail = (reason) => [{ json: { ok: false, reason } }];\nconst body = ($input.first().json || {}).body || {};\n\nif (String($env.DISPATCH_ENABLED || '') !== 'true') return fail('Dispatcher is switched off');\nif (body.event !== 'decision.approved') return fail('Unsupported event');\n\nconst handoff_id = String(body.handoff_id || '');\nif (!/^[a-f0-9]{24}$/i.test(handoff_id)) return fail('Invalid handoff_id');\n\nconst clip = (v, n) => String(v == null ? '' : v).replace(/[\\u0000-\\u001f\\u007f]+/g, ' ').trim().slice(0, n);\nconst spec = body.action && typeof body.action === 'object' ? body.action : { type: 'work_order' };\nconst type = String(spec.type || 'work_order');\nconst params = spec.params && typeof spec.params === 'object' ? spec.params : {};\n\nconst base = {\n  ok: true,\n  handoff_id,\n  action_type: type,\n  summary: clip(body.payload_summary, 500),\n  approved_by: clip(body.approved_by, 120),\n  director_notes: clip(body.director_notes, 1000),\n  assignee: clip(spec.assignee || 'Director', 60) || 'Director',\n};\n\nif (type === 'record_only' || type === 'work_order') {\n  return [{ json: { ...base, route: type } }];\n}\n\nif (type === 'github.reopen_issues' || type === 'github.delete_branches') {\n  const repo = String($env.DISPATCH_GITHUB_REPO || '');\n  if (!/^[A-Za-z0-9-]{1,39}\\/[A-Za-z0-9._-]{1,100}$/.test(repo)) return fail('GitHub target repository is not configured');\n\n  if (type === 'github.reopen_issues') {\n    const raw = Array.isArray(params.issues) ? params.issues : [];\n    const issues = [...new Set(raw.map(Number))];\n    if (!issues.length || issues.length > 20 || issues.some((n) => !Number.isInteger(n) || n < 1 || n > 1e7)) {\n      return fail('issues must be 1 to 20 issue numbers');\n    }\n    const comment = clip(params.comment || `Reopened on the Director's approval (decision ${handoff_id}).`, 1000);\n    return [{ json: { ...base, route: 'github', repo, issues, comment } }];\n  }\n\n  const prefixes = String($env.DISPATCH_BRANCH_PREFIXES || 'claude/').split(',').map((s) => s.trim()).filter(Boolean);\n  const raw = Array.isArray(params.branches) ? params.branches : [];\n  const branches = [...new Set(raw.map((b) => String(b)))];\n  const valid = (b) =>\n    /^[A-Za-z0-9][A-Za-z0-9._\\/-]{0,199}$/.test(b) && !b.includes('..') && !b.endsWith('/') &&\n    !['main', 'master', 'HEAD'].includes(b) && prefixes.some((p) => b.startsWith(p));\n  if (!branches.length || branches.length > 10) return fail('branches must list 1 to 10 branches');\n  const bad = branches.filter((b) => !valid(b));\n  if (bad.length) return fail(`Branch not allowed: ${clip(bad[0], 80)} (allowed prefixes: ${prefixes.join(', ')})`);\n  return [{ json: { ...base, route: 'github', repo, branches } }];\n}\n\nreturn fail(`Unknown action type: ${clip(type, 60)}`);\n"
+      },
+      "name": "Validate and Plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "ok-is-true",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Accepted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"status\": \"accepted\"}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "name": "Respond 202 — Accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: $json.reason }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "name": "Respond 400 — Refused",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "route-github",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "github",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "github"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "route-work_order",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "work_order",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "work_order"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "route-record_only",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "record_only",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "record_only"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        880,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Carry out an approved GitHub action against the one configured repository.\n// Each step is checked first; anything unsafe is skipped and reported, never forced.\nconst p = $input.first().json;\nconst token = String($env.DISPATCH_GITHUB_TOKEN || '');\nconst results = [];\nconst note = (target, result, ok) => results.push({ target, result, ok });\n\nif (!token) {\n  note('configuration', 'GitHub token is not configured', false);\n} else {\n  const api = `https://api.github.com/repos/${p.repo}`;\n  const gh = (method, path, body) => this.helpers.httpRequest({\n    method,\n    url: api + path,\n    body,\n    json: true,\n    headers: {\n      Authorization: `Bearer ${token}`,\n      Accept: 'application/vnd.github+json',\n      'X-GitHub-Api-Version': '2022-11-28',\n      'User-Agent': 'decision-dispatcher',\n    },\n    returnFullResponse: true,\n    ignoreHttpStatusErrors: true,\n    timeout: 10000,\n  });\n  const refPath = (b) => b.split('/').map(encodeURIComponent).join('/');\n\n  if (p.action_type === 'github.reopen_issues') {\n    for (const n of p.issues) {\n      const t = `issue #${n}`;\n      const issue = await gh('GET', `/issues/${n}`);\n      if (issue.statusCode !== 200) { note(t, `not found (${issue.statusCode})`, false); continue; }\n      if (issue.body && issue.body.pull_request) { note(t, 'is a pull request; skipped', false); continue; }\n      if (issue.body && issue.body.state === 'open') { note(t, 'already open', true); continue; }\n      const c = await gh('POST', `/issues/${n}/comments`, { body: p.comment });\n      if (c.statusCode !== 201) { note(t, `comment failed (${c.statusCode}); not reopened`, false); continue; }\n      const r = await gh('PATCH', `/issues/${n}`, { state: 'open' });\n      note(t, r.statusCode === 200 ? 'reopened' : `reopen failed (${r.statusCode})`, r.statusCode === 200);\n    }\n  } else if (p.action_type === 'github.delete_branches') {\n    const owner = p.repo.split('/')[0];\n    for (const b of p.branches) {\n      const t = `branch ${b}`;\n      const ref = await gh('GET', `/git/ref/heads/${refPath(b)}`);\n      if (ref.statusCode === 404) { note(t, 'already deleted', true); continue; }\n      if (ref.statusCode !== 200) { note(t, `lookup failed (${ref.statusCode})`, false); continue; }\n      const sha = ref.body && ref.body.object && ref.body.object.sha;\n      const prs = await gh('GET', `/pulls?state=closed&per_page=20&head=${encodeURIComponent(`${owner}:${b}`)}`);\n      const merged = prs.statusCode === 200 && Array.isArray(prs.body)\n        ? prs.body.find((pr) => pr.merged_at && pr.head && pr.head.sha === sha)\n        : null;\n      if (!merged) { note(t, 'kept: no merged pull request matches its latest commit', false); continue; }\n      const d = await gh('DELETE', `/git/refs/heads/${refPath(b)}`);\n      note(t, d.statusCode === 204 ? `deleted (merged in PR #${merged.number})` : `delete failed (${d.statusCode})`, d.statusCode === 204);\n    }\n  }\n}\n\nconst outcome = results.length && results.every((r) => r.ok) ? 'completed' : 'needs_attention';\nreturn [{ json: { ...p, outcome, results } }];\n"
+      },
+      "name": "Carry Out GitHub Action",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turn the outcome into the CAIRO OS update, the activity event and the Slack note.\nconst p = $input.first().json;\nconst clip = (v, n) => String(v == null ? '' : v).slice(0, n);\n\nlet outcome;\nlet lines;\nif (p.route === 'record_only') {\n  outcome = 'completed';\n  lines = ['Recorded. No further work was needed.'];\n} else if (p.route === 'work_order') {\n  outcome = 'work_order';\n  lines = [`Work order issued to ${p.assignee}.`];\n} else {\n  outcome = p.outcome === 'completed' ? 'completed' : 'needs_attention';\n  lines = (p.results || []).map((r) => `${r.ok ? 'OK' : 'NEEDS ATTENTION'}: ${r.target}: ${r.result}`);\n}\n\nconst base = String($env.DESK_URL_BASE || '');\nconst deskLink = /^https:\\/\\/[^\\s@]+$/.test(base) ? `${base}${base.includes('?') ? '&' : '?'}id=${p.handoff_id}` : '';\nconst headline = {\n  completed: 'Done',\n  work_order: `Assigned to ${p.assignee}`,\n  needs_attention: 'Needs attention',\n}[outcome];\n\nconst slack_text = [\n  `*Decision dispatcher: ${headline}*`,\n  p.summary,\n  ...lines.map((l) => `• ${l}`),\n  p.director_notes ? `Director notes: ${p.director_notes}` : '',\n  deskLink ? `Folder: ${deskLink}` : '',\n].filter(Boolean).join('\\n');\n\nreturn [{\n  json: {\n    handoff_id: p.handoff_id,\n    outcome,\n    complete: outcome === 'completed',\n    handoff_notes: clip(`Dispatcher: ${headline}. ${lines.join(' ')}`, 2000),\n    event: {\n      run_id: `decision-${p.handoff_id}`,\n      agent_id: 'CAIRO',\n      workflow_name: 'HQ: Decision Dispatcher',\n      step_name: `Dispatch ${clip(p.action_type, 60)}`,\n      status: outcome === 'completed' ? 'completed' : outcome === 'work_order' ? 'running' : 'failed',\n      context_type: 'system',\n      context_id: p.handoff_id,\n      context_label: clip(p.summary, 120),\n      summary: clip(lines.join(' '), 500),\n      external_url: deskLink,\n    },\n    slack_text: clip(slack_text, 3500),\n  },\n}];\n"
+      },
+      "name": "Build Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "complete-is-true",
+              "leftValue": "={{ $json.complete }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Completed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CAIRO_OS_FUNCTIONS_URL }}/n8nAgentHandoff",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ action: 'set_status', handoff_id: $json.handoff_id, status: 'completed', notes: $json.handoff_notes }) }}",
+        "options": {
+          "timeout": 10000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "name": "Mark Decision Done in CAIRO OS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_CAIRO_OS_KEY_CREDENTIAL_ID",
+          "name": "CAIRO OS n8n Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CAIRO_OS_FUNCTIONS_URL }}/n8nAgentEvent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Build Report').first().json.event) }}",
+        "options": {
+          "timeout": 10000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "name": "Log Activity in CAIRO OS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_CAIRO_OS_KEY_CREDENTIAL_ID",
+          "name": "CAIRO OS n8n Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://slack.com/api/chat.postMessage",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "slackApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ channel: $env.DISPATCH_SLACK_CHANNEL, text: $('Build Report').first().json.slack_text }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        200
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_WITH_SLACK_CREDENTIAL_ID",
+          "name": "Slack Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Approved Decision Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate and Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and Plan": {
+      "main": [
+        [
+          {
+            "node": "Accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accepted?": {
+      "main": [
+        [
+          {
+            "node": "Respond 202 — Accepted",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 400 — Refused",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond 202 — Accepted": {
+      "main": [
+        [
+          {
+            "node": "Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route": {
+      "main": [
+        [
+          {
+            "node": "Carry Out GitHub Action",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carry Out GitHub Action": {
+      "main": [
+        [
+          {
+            "node": "Build Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Report": {
+      "main": [
+        [
+          {
+            "node": "Completed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Completed?": {
+      "main": [
+        [
+          {
+            "node": "Mark Decision Done in CAIRO OS",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Activity in CAIRO OS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Decision Done in CAIRO OS": {
+      "main": [
+        [
+          {
+            "node": "Log Activity in CAIRO OS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Activity in CAIRO OS": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "errorWorkflow": "REPLACE_WITH_ERROR_WORKFLOW_ID"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
