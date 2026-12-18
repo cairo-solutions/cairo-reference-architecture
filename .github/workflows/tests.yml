@@ -23,6 +23,8 @@ jobs:
         run: node workflows/ai-front-desk-postcall/tests/code-nodes.test.js
       - name: Run phone post-call forwarder code-node tests
         run: node workflows/phone-postcall-forwarder/tests/code-nodes.test.js
+      - name: Run phone post-call forwarder relay tests
+        run: node workflows/phone-postcall-forwarder/tests/relay.test.js
 
   schema-contracts:
     runs-on: ubuntu-latest
