@@ -1,0 +1,18 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "// Option B relay: pass the phone agent's post-call events from this (existing)\n// workflow to the phone post-call forwarder, unchanged.\n// Paste this node into the workflow that already receives the ElevenLabs\n// post-call webhook, and connect it DIRECTLY from that workflow's Webhook node\n// (rawBody on) as a second branch, placed BELOW the existing branch on the canvas\n// so the existing branch runs first.\n//\n// It sends the exact received bytes and the original ElevenLabs-Signature header,\n// so the forwarder verifies ElevenLabs' own signature. It never throws: a relay\n// problem must not break the workflow it is pasted into. Never logs the body.\nconst ENABLED = $env.PHONE_RELAY_ENABLED === 'true';\nconst TARGET = String($env.PHONE_RELAY_URL || '');\nconst AGENT_ID = String($env.PHONE_FORWARD_AGENT_ID || '');\n\nconst result = (relayed, reason, status) => [{ json: { relayed, reason, status: status ?? null } }];\n\nif (!ENABLED) return result(false, 'relay_disabled');\nif (!TARGET || !AGENT_ID) return result(false, 'relay_not_configured');\n\nlet url;\ntry {\n  url = new URL(TARGET);\n} catch (e) {\n  return result(false, 'relay_url_invalid');\n}\nconst localHosts = ['localhost', '127.0.0.1', '[::1]'];\nconst httpsOk = url.protocol === 'https:';\nconst localHttpOk = url.protocol === 'http:' && localHosts.includes(url.hostname);\nif ((!httpsOk && !localHttpOk) || url.username || url.password) return result(false, 'relay_url_refused');\n\nconst headers = ($input.first().json && $input.first().json.headers) || {};\nconst signature = String(headers['elevenlabs-signature'] || '');\nif (!signature) return result(false, 'missing_signature');\n\nlet raw;\ntry {\n  raw = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8');\n} catch (e) {\n  return result(false, 'missing_body');\n}\nif (!raw) return result(false, 'missing_body');\n\n// Relay only the phone agent's phone events. The forwarder checks all of this\n// again after verifying the signature; this only limits what moves.\nlet payload;\ntry {\n  payload = JSON.parse(raw);\n} catch (e) {\n  return result(false, 'malformed_json');\n}\nconst type = payload && payload.type;\nif (type !== 'post_call_transcription' && type !== 'call_initiation_failure') return result(false, 'unsupported_event');\nconst data = (payload && payload.data) || {};\nif (data.agent_id !== AGENT_ID) return result(false, 'other_agent');\nconst metadata = data.metadata || {};\nconst isPhone = type === 'post_call_transcription'\n  ? Boolean(metadata.phone_call && typeof metadata.phone_call === 'object')\n  : metadata.type === 'twilio';\nif (!isPhone) return result(false, 'not_phone_call');\n\ntry {\n  const res = await this.helpers.httpRequest({\n    method: 'POST',\n    url: url.toString(),\n    headers: { 'Content-Type': 'application/json', 'ElevenLabs-Signature': signature },\n    body: raw,\n    json: false,\n    timeout: 5000,\n    disableFollowRedirect: true,\n    returnFullResponse: true,\n    ignoreHttpStatusErrors: true,\n  });\n  const status = Number(res && res.statusCode);\n  // The forwarder answers 200 to every signed event it accepts and 401 otherwise.\n  if (status === 200) return result(true, 'relayed', status);\n  return result(false, 'forwarder_refused', Number.isFinite(status) ? status : null);\n} catch (e) {\n  return result(false, 'relay_failed');\n}\n"
+      },
+      "name": "Relay to Phone Forwarder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        520
+      ],
+      "id": "5d1f3a2e-7c4b-4f6a-9e21-0b8c3d4e5f61"
+    }
+  ],
+  "connections": {}
+}
