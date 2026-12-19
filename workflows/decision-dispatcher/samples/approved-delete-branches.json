@@ -1,0 +1,16 @@
+{
+  "event": "decision.approved",
+  "handoff_id": "cccccccccccccccccccccccc",
+  "approved_at": "2026-12-18T18:00:00.000Z",
+  "approved_by": "director@example.invalid",
+  "director_notes": "",
+  "from_agent": "CAIRO",
+  "to_agent": "Director",
+  "handoff_type": "approval",
+  "priority": "low",
+  "payload_summary": "Example decision: delete merged agent branches.",
+  "action": { "type": "github.delete_branches", "params": { "branches": ["claude/example-merged", "claude/example-new-commits"] } },
+  "context": { "decision": "Example only" },
+  "task_ids": [],
+  "project_id": null
+}

@@ -1,0 +1,16 @@
+{
+  "event": "decision.approved",
+  "handoff_id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+  "approved_at": "2026-12-18T18:00:00.000Z",
+  "approved_by": "director@example.invalid",
+  "director_notes": "Approved.",
+  "from_agent": "CAIRO",
+  "to_agent": "Director",
+  "handoff_type": "approval",
+  "priority": "medium",
+  "payload_summary": "Example decision: reopen two issues that were closed before their work was verified.",
+  "action": { "type": "github.reopen_issues", "params": { "issues": [101, 102] } },
+  "context": { "decision": "Example only" },
+  "task_ids": ["bbbbbbbbbbbbbbbbbbbbbbbb"],
+  "project_id": null
+}

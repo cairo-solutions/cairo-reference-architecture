@@ -25,6 +25,8 @@ jobs:
         run: node workflows/phone-postcall-forwarder/tests/code-nodes.test.js
       - name: Run phone post-call forwarder relay tests
         run: node workflows/phone-postcall-forwarder/tests/relay.test.js
+      - name: Run decision dispatcher code-node tests
+        run: node workflows/decision-dispatcher/tests/code-nodes.test.js
 
   schema-contracts:
     runs-on: ubuntu-latest
