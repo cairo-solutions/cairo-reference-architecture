@@ -1,0 +1,16 @@
+{
+  "event": "decision.approved",
+  "handoff_id": "dddddddddddddddddddddddd",
+  "approved_at": "2026-12-18T18:00:00.000Z",
+  "approved_by": "director@example.invalid",
+  "director_notes": "Go ahead, test branch only.",
+  "from_agent": "CAIRO",
+  "to_agent": "Director",
+  "handoff_type": "approval",
+  "priority": "medium",
+  "payload_summary": "Example decision: change a voice-agent setting on a test branch.",
+  "action": { "type": "work_order", "assignee": "Claude Code" },
+  "context": { "decision": "Example only" },
+  "task_ids": [],
+  "project_id": null
+}
